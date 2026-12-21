@@ -1,0 +1,1 @@
+import 'dotenv/config'; import app from './src/app.js'; import { connect } from './src/config/db.js'; if (!process.env.JWT_SECRET || !process.env.MONGO_URI) throw Error('Configure MONGO_URI and JWT_SECRET'); await connect(); app.listen(process.env.PORT || 5000, () => console.log('IncidentFlow API running'));
