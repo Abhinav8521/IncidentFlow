@@ -1,97 +1,57 @@
-
 # IncidentFlow — Project Plan
 
 ## 1. Problem Statement
 
-Organizations frequently report IT incidents through emails,
-phone calls and messaging applications. This can lead to
-unclear ownership, delayed resolution and poor visibility
-into incident progress.
+Organizations frequently report IT incidents through emails, phone calls, and messaging applications. This leads to unclear ownership, delayed resolution, missed SLAs, and poor visibility into incident progress.
 
 ## 2. Proposed Solution
 
-IncidentFlow is a centralized MERN stack application that
-allows employees to report technical incidents, administrators
-to assign engineers, and engineers to investigate and resolve
-reported issues.
+IncidentFlow is a centralized MERN stack application where employees report technical incidents, administrators triage and assign engineers, engineers investigate and resolve issues with notes, and reporters or administrators verify closure (or reopen with a reason).
 
 ## 3. Project Objectives
 
-- Develop a functional full-stack application.
-- Solve a practical organizational problem.
-- Implement secure authentication and authorization.
-- Manage application data using MongoDB.
-- Implement controlled incident lifecycle management.
-- Follow maintainable software development practices.
-- Test major workflows and handle application errors.
-- Use AI-assisted development tools responsibly.
+- Build a functional, maintainable full-stack MERN application.
+- Solve a practical organizational IT support problem.
+- Enforce secure authentication, role-based access control, and ownership scoping on the backend.
+- Manage incident records, unique ticket keys (`INC-1001`), and SLA deadlines in MongoDB.
+- Implement controlled incident lifecycle management with optimistic concurrency.
+- Validate inputs and handle errors consistently across backend and frontend.
+- Test major workflows thoroughly and document actual results honestly.
+- Follow responsible AI-assisted development practices with transparent disclosure.
 
 ## 4. Target Users
 
-- Employees
-- Administrators
-- IT Support Engineers
+- **Employees** — report incidents, edit/withdraw own `OPEN` incidents, comment, confirm closure, or reopen resolved reports.
+- **Administrators** — view all incidents, triage priority/category, assign/reassign engineers, close/reopen resolved incidents, delete invalid records, monitor SLA and dashboard metrics.
+- **IT Support Engineers** — view assigned incidents, start investigation, add technical comments, and resolve with resolution notes.
 
-## 5. Functional Requirements
+## 5. Incident Lifecycle
 
-- User registration and login.
-- Role-based access control.
-- Incident reporting.
-- Engineer assignment.
-- Incident status management.
-- Resolution notes.
-- Comments and activity tracking.
-- Dashboard analytics.
-- Search and filtering.
-- Input validation and error handling.
+`OPEN → ASSIGNED → IN_PROGRESS → RESOLVED → CLOSED`
 
-## 6. Technology Stack
+Reopen path: `RESOLVED → IN_PROGRESS` (reporter or administrator, with a required reason).
 
-Frontend:
-React.js, Vite, JavaScript, CSS.
+## 6. SLA Targets
 
-Backend:
-Node.js, Express.js, REST APIs, JWT, bcrypt.
+| Priority | Resolution Target |
+|---|---|
+| Critical | 4 hours |
+| High | 24 hours |
+| Medium | 72 hours |
+| Low | 7 days (168 hours) |
 
-Database:
-MongoDB Atlas and Mongoose.
+## 7. Completed Milestones
 
-Development Tools:
-VS Code, Git, GitHub and AI-assisted development tools.
+1. Defined problem statement, roles, lifecycle rules, and MVP scope.
+2. Refactored backend into readable, modular routes, controllers, services, middleware, models, and utils.
+3. Implemented JWT authentication (HS256), bcrypt hashing (12 rounds), rate limiting, helmet, CORS allowlist, and RBAC + row-level scoping.
+4. Added unique sequential ticket keys (`INC-1001`), priority-based SLA tracking, reopen/edit/delete workflows, and CSV export.
+5. Modularized React + Vite frontend with debounced search, multi-filter sorting, confirmation modals, toast feedback, hash routing, and responsive layout.
+6. Added 34 automated unit and HTTP API tests (`node --test` + `supertest`) and verified production build.
+7. Updated README, project documentation, testing report, and interview guide.
 
-## 7. Incident Lifecycle
+## 8. Remaining Manual Items
 
-OPEN → ASSIGNED → IN_PROGRESS → RESOLVED → CLOSED
-
-## 8. Development Milestones
-
-1. Define the problem and application requirements.
-2. Design the application architecture.
-3. Develop authentication and authorization.
-4. Develop incident management APIs.
-5. Develop role-based frontend dashboards.
-6. Integrate MongoDB Atlas.
-7. Add realistic demonstration data.
-8. Test and debug application workflows.
-9. Improve the user interface.
-10. Complete documentation and prepare submission.
-
-## 9. Acceptance Criteria
-
-- Users can authenticate successfully.
-- Employees can report incidents.
-- Administrators can assign incidents.
-- Engineers can update assigned incidents.
-- Invalid lifecycle transitions are rejected.
-- Unauthorized operations are rejected.
-- Dashboard statistics reflect database records.
-- Major workflows are tested.
-
-## 10. Project Scope and Limitations
-
-IncidentFlow manages the process of resolving technical
-incidents. It does not automatically detect or repair them.
-
-Advanced features such as real-time notifications,
-SLA management and infrastructure monitoring are
-outside the current project scope.
+- Whitelist current IP in MongoDB Atlas Network Access and execute live Atlas seeding & integration tests.
+- Complete 3–5 genuine activities inside the **Code0 VS Code extension** and record them in [CODE0_EXPERIENCE.md](CODE0_EXPERIENCE.md).
+- Plan and test a controlled upgrade from `mongoose` v8 to v9 to address reported driver advisories.

@@ -1,50 +1,75 @@
 # IncidentFlow — IT Incident & Service Management Platform
 
-**A full-stack MERN application for reporting, assigning, tracking and resolving organizational IT incidents.**
+**A full-stack MERN application for reporting, triaging, assigning, tracking, and resolving organizational IT incidents with SLA visibility and strict role-based access control.**
 
 Developed for the Frigga Cloud Labs Software Developer Intern practical assessment.
 
-## Overview
+---
 
-Organizations often report technical problems through emails, calls or messages, making ownership and resolution progress difficult to track. IncidentFlow centralizes this process: employees report issues, administrators assign support engineers, engineers investigate and resolve issues, and the reporter or administrator confirms closure. The actual technical repair happens outside the platform, remotely or on-site as appropriate.
+## Problem Statement
+
+Organizations frequently report technical issues through scattered emails, phone calls, and chat threads. This leads to unclear ownership, missed priorities, delayed resolution, and poor visibility into incident progress.
+
+## Solution
+
+**IncidentFlow** centralizes the IT incident lifecycle inside one structured web platform:
+
+1. **Employees** report issues, track progress, edit or withdraw their own `OPEN` tickets, comment, confirm closure, or reopen resolved issues with a reason.
+2. **Administrators** monitor organization-wide metrics and SLA breaches, triage priority/category, assign or reassign engineers, close/reopen resolved incidents, and remove invalid records.
+3. **Support Engineers** manage their assigned queue, start investigation, record technical updates, and resolve incidents with required resolution notes.
+
+> IncidentFlow manages the operational *workflow* of IT incident resolution. Actual technical repair takes place outside the platform.
+
+---
 
 ## Key Features
 
-- Employee registration and JWT-based login with bcrypt password hashing.
-- Three role-based workspaces with server-side authorization and incident ownership checks.
-- Incident reporting with category, priority, title and description.
-- Administrator assignment and controlled incident status transitions.
-- Resolution notes, comments and timestamped activity history.
-- Role-scoped dashboard analytics calculated from MongoDB records.
-- Incident search, filtering and pagination.
-- Input validation, centralized error handling and responsive CSS interface.
-- Demo data scripts and automated workflow unit tests.
+- **Authentication & RBAC:** Employee self-registration, JWT login (HS256, 2-hour expiry), `bcryptjs` password hashing (12 rounds), and strict backend role + ownership enforcement.
+- **Unique Ticket Identification:** Atomic sequential keys (`INC-1001`, `INC-1002`, ...) generated safely with a MongoDB counter document.
+- **Priority-Based SLA Tracking:** Automatic SLA due dates (`Critical: 4h`, `High: 24h`, `Medium: 72h`, `Low: 7d`) with live health indicators (`On track`, `At risk`, `Breached`, `Met`, `Missed`).
+- **Controlled Incident Lifecycle:** Enforced backend state machine (`OPEN → ASSIGNED → IN_PROGRESS → RESOLVED → CLOSED`) plus controlled reopening (`RESOLVED → IN_PROGRESS` with required reason).
+- **Optimistic Concurrency Protection:** Conditional atomic updates prevent conflicting concurrent edits or status changes (`409 Conflict`).
+- **Collaboration & Audit Trail:** Embedded discussion comments and timestamped activity history on every incident.
+- **Role-Scoped Dashboards:** MongoDB-aggregated KPI cards, status/priority/category breakdowns, SLA breach counts, and average resolution time.
+- **Search, Multi-Filter, Sort & Export:** Debounced search (ticket key, title, description), status/priority/category filters, SLA breached & unassigned chips, sorting (`newest`, `oldest`, `priority`, `dueSoon`), pagination, and formula-injection-safe CSV export.
+- **Polished Enterprise UI:** Modular React + Vite components, hash routing (refresh persistence), `401` auto-logout, confirmation modals, toast notifications, loading bar, inline validation with character counters, keyboard accessibility, and responsive layout.
 
-## User Roles
+---
+
+## User Roles & Permissions
 
 | Capability | Employee | Administrator | Engineer |
 |---|---|---|---|
 | View incidents | Own reports | All incidents | Assigned incidents |
 | Report incidents | Yes | No | No |
-| Assign engineers | No | Yes | No |
-| Start investigation and resolve | No | No | Own assignments |
-| Close resolved incidents | Own reports | Yes | No |
-| Comment on accessible non-closed incidents | Yes | Yes | Yes |
-| View dashboard | Own reports | All incidents | Assigned incidents |
+| Edit details | Own `OPEN` incidents | Non-closed incidents (triage) | No |
+| Delete / withdraw | Own `OPEN` incidents | Any incident | No |
+| Assign / reassign engineers | No | `OPEN` / `ASSIGNED` | No |
+| Start investigation & resolve | No | No | Own assigned incidents |
+| Close or reopen `RESOLVED` | Own reports | Yes | No |
+| Comment on non-closed incidents | Accessible only | All non-closed | Accessible only |
+| View dashboard stats | Own reports | All incidents | Assigned incidents |
+
+---
 
 ## Incident Lifecycle
 
 ```mermaid
 flowchart LR
     A[OPEN] -->|Admin assigns| B[ASSIGNED]
-    B -->|Engineer starts| C[IN_PROGRESS]
-    C -->|Engineer adds resolution notes| D[RESOLVED]
+    B -->|Assigned engineer starts| C[IN_PROGRESS]
+    C -->|Assigned engineer + notes| D[RESOLVED]
     D -->|Reporter or admin confirms| E[CLOSED]
+    D -->|Reporter or admin + reason| C
 ```
 
-Example: An employee reports that the company website is unavailable. An administrator assigns an engineer, who starts investigation, repairs the affected service and records resolution notes. The reporter or administrator then closes the incident. Invalid transitions are rejected by backend business rules.
+Invalid transitions, missing resolution notes, missing reopen reasons, same-engineer reassignments, and operations on `CLOSED` incidents are rejected by backend business rules.
+
+---
 
 ## Application Screenshots
+
+> *Note: Screenshots below are from the initial deployed Atlas demo build; capture refreshed screenshots after whitelisting your IP in Atlas and running `npm run seed:incidents`.*
 
 ### Login
 ![Login page](docs/screenshots/Login.png)
@@ -67,88 +92,164 @@ Example: An employee reports that the company website is unavailable. An adminis
 ### Report an Incident
 ![Create incident form](docs/screenshots/create%20incident%20form.png)
 
+---
+
 ## Technology Stack
 
 | Layer | Technologies |
 |---|---|
-| Frontend | React, Vite, JavaScript, CSS |
-| Backend | Node.js, Express.js, REST APIs |
-| Database | MongoDB Atlas, Mongoose |
-| Authentication | JSON Web Tokens, bcryptjs |
-| Testing | Node.js built-in test runner, manual browser testing |
-| Development | VS Code, Git, GitHub |
+| Frontend | React 18, Vite 6, JavaScript (ES Modules), CSS3 |
+| Backend | Node.js, Express 4, REST APIs |
+| Database | MongoDB / MongoDB Atlas, Mongoose 8 |
+| Security & Auth | JWT (`jsonwebtoken`, HS256), `bcryptjs`, `helmet`, `cors`, `express-rate-limit` |
+| Testing | Node.js built-in test runner (`node --test`), `supertest`, browser testing |
+| Tooling | VS Code, Git, GitHub |
 
-## System Architecture
+---
+
+## Architecture
 
 ```mermaid
 flowchart TD
-    U[Employee / Admin / Engineer] --> F[React frontend]
-    F -->|HTTP REST requests| R[Express routes]
-    R --> M[Authentication and role middleware]
-    M --> C[Controllers]
-    C --> S[Incident workflow rules]
-    C --> D[Mongoose models]
-    S --> C
-    D --> DB[(MongoDB Atlas)]
+    U[Employee / Admin / Engineer] --> F[React + Vite Frontend]
+    F -->|REST + Bearer JWT| A[Express App: Helmet, CORS, Rate Limit, Logger]
+    A --> R[Routes: auth, incidents, dashboard, users]
+    R --> M[Middleware: HS256 JWT auth + requireRole]
+    M --> C[Controllers: auth, incidents, users]
+    C --> S[Services: workflow, sla, incidentKey]
+    C --> V[Utils: validation]
+    C --> D[Mongoose Models: User, Incident, Counter]
+    D --> DB[(MongoDB / Atlas)]
 ```
 
-The backend separates routing, authentication, controllers, data models and incident lifecycle rules. The frontend communicates with the backend through REST APIs. Comments and activity history are embedded in incident documents to keep related updates together and simplify the MVP.
+### Database Collections
 
-### Database Design
+| Collection | Main Fields | Key Indexes |
+|---|---|---|
+| `users` | `name`, `email`, `passwordHash` (`select: false`), `role`, timestamps | unique `email`, `{ role: 1, name: 1 }` |
+| `incidents` | `incidentKey`, `title`, `description`, `category`, `priority`, `status`, `reportedBy`, `assignedTo`, `dueAt`, `resolutionNotes`, `resolvedAt`, `closedAt`, `reopenedCount`, `comments[]`, `activity[]`, timestamps | unique sparse `incidentKey`, `{ reportedBy: 1, createdAt: -1 }`, `{ assignedTo: 1, status: 1, createdAt: -1 }`, `{ status: 1, priority: 1, createdAt: -1 }`, `{ dueAt: 1, status: 1 }` |
+| `counters` | `_id: 'incident'`, `seq` | `_id` primary key |
 
-| Collection | Main fields |
-|---|---|
-| `users` | name, email, passwordHash, role, timestamps |
-| `incidents` | title, description, category, priority, status, reportedBy, assignedTo, resolutionNotes, resolvedAt, closedAt, comments, activity, timestamps |
-
-`reportedBy`, `assignedTo`, comment authors and activity actors reference user documents. Indexes support reporter and engineer incident queries. Dashboard statistics use database aggregation and role-specific filtering.
+---
 
 ## Project Structure
 
 ```text
 IncidentFlow/
 ├── backend/
+│   ├── scripts/
+│   │   ├── seed.js                 # Seeds demo accounts (admin, 2 engineers, employee)
+│   │   └── seedIncidents.js        # Seeds 25 realistic demo incidents (idempotent + key/SLA backfill)
 │   ├── src/
 │   │   ├── config/db.js
-│   │   ├── controllers/incidents.js
+│   │   ├── controllers/
+│   │   │   ├── auth.js
+│   │   │   ├── incidents.js
+│   │   │   └── users.js
 │   │   ├── middleware/
+│   │   │   ├── auth.js
+│   │   │   ├── errors.js
+│   │   │   └── logger.js
 │   │   ├── models/
+│   │   │   ├── Counter.js
+│   │   │   ├── Incident.js
+│   │   │   └── User.js
 │   │   ├── routes/
-│   │   ├── services/workflow.js
+│   │   │   ├── auth.js
+│   │   │   ├── dashboard.js
+│   │   │   ├── incidents.js
+│   │   │   └── users.js
+│   │   ├── services/
+│   │   │   ├── incidentKey.js
+│   │   │   ├── sla.js
+│   │   │   └── workflow.js
+│   │   ├── utils/validation.js
 │   │   └── app.js
-│   ├── scripts/
-│   │   ├── seed.js
-│   │   └── seedIncidents.js
-│   ├── tests/workflow.test.js
-│   ├── server.js
+│   ├── tests/
+│   │   ├── api.test.js
+│   │   ├── sla.test.js
+│   │   ├── validation.test.js
+│   │   └── workflow.test.js
+│   ├── .env.example
 │   ├── package.json
-│   └── .env.example
+│   └── server.js
 ├── frontend/
 │   ├── src/
+│   │   ├── api/client.js
+│   │   ├── components/
+│   │   │   ├── AuthView.jsx
+│   │   │   ├── ConfirmModal.jsx
+│   │   │   ├── CreateIncidentView.jsx
+│   │   │   ├── DashboardView.jsx
+│   │   │   ├── ErrorBoundary.jsx
+│   │   │   ├── Icons.jsx
+│   │   │   ├── IncidentDetailView.jsx
+│   │   │   ├── IncidentListView.jsx
+│   │   │   ├── IncidentTable.jsx
+│   │   │   ├── Sidebar.jsx
+│   │   │   ├── StatusBadge.jsx
+│   │   │   └── Toast.jsx
+│   │   ├── constants/incidents.js
+│   │   ├── utils/
+│   │   │   ├── csv.js
+│   │   │   └── format.js
+│   │   ├── App.jsx
 │   │   ├── main.jsx
 │   │   └── style.css
+│   ├── .env.example
+│   ├── index.html
 │   ├── package.json
-│   └── .env.example
+│   └── vite.config.js
 ├── docs/
 │   ├── screenshots/
+│   ├── CODE0_EXPERIENCE.md
 │   ├── PROJECT_PLAN.md
-│   ├── TEST_REPORT.md
-│   └── CODE0_EXPERIENCE.md
+│   └── TEST_REPORT.md
+├── INTERVIEW_GUIDE.md
 ├── .gitignore
 └── README.md
 ```
 
-## Installation and Setup
+---
 
-### Prerequisites
+## REST API Reference
 
-- Node.js 20 or newer (prefer a supported LTS release), npm and Git.
-- MongoDB Atlas cluster with a database user and the current client IP allowed in Network Access.
-- A local copy of this repository.
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/health` | Public | Server & DB connection health check |
+| `POST` | `/api/auth/register` | Public | Register a new `employee` account |
+| `POST` | `/api/auth/login` | Public | Authenticate and receive HS256 JWT |
+| `GET` | `/api/auth/me` | Authenticated | Return current user profile |
+| `GET` | `/api/incidents` | Role-scoped | List with `search`, `status`, `priority`, `category`, `assigned`, `overdue`, `sort`, `page`, `limit` |
+| `POST` | `/api/incidents` | Employee | Create incident with auto `INC-xxxx` key & SLA deadline |
+| `GET` | `/api/incidents/:id` | Role-scoped | Full incident detail, comments, activity, `sla`, `availableActions` |
+| `PATCH` | `/api/incidents/:id` | Owner (`OPEN`) / Admin (non-closed) | Edit/triage incident fields (recomputes SLA if priority changes) |
+| `DELETE` | `/api/incidents/:id` | Owner (`OPEN`) / Admin | Delete/withdraw incident |
+| `PATCH` | `/api/incidents/:id/assign` | Admin | Assign or reassign engineer (`OPEN` / `ASSIGNED`) |
+| `PATCH` | `/api/incidents/:id/status` | Authorized role | Start, resolve (notes required), reopen (reason required), or close |
+| `POST` | `/api/incidents/:id/comments` | Role-scoped (non-closed) | Add discussion comment |
+| `GET` | `/api/dashboard/stats` | Role-scoped | Status, priority, category, critical, unassigned, overdue SLA, avg. resolution hours |
+| `GET` | `/api/users/engineers` | Admin | List support engineers for assignment dropdown |
 
-### 1. Configure the backend
+Protected endpoints require `Authorization: Bearer <token>`.
 
-From the repository root, open PowerShell:
+---
+
+## Prerequisites
+
+- Node.js 20+ (LTS recommended), npm, and Git
+- MongoDB Atlas cluster (with current IP whitelisted in Network Access) or local MongoDB instance
+
+## Local Setup & Installation
+
+### 1. Clone the repository
+
+```powershell
+git clone https://github.com/Abhinav8521/IncidentFlow.git
+cd IncidentFlow
+```
+
+### 2. Configure and start the backend
 
 ```powershell
 cd backend
@@ -156,35 +257,33 @@ npm install
 Copy-Item .env.example .env
 ```
 
-Edit `backend/.env` with your own values:
+Update `backend/.env` with your own values (never commit `.env`):
 
 ```env
 PORT=5000
 MONGO_URI=mongodb+srv://USERNAME:PASSWORD@YOUR_CLUSTER.mongodb.net/incidentflow?retryWrites=true&w=majority
-JWT_SECRET=REPLACE_WITH_RANDOM_SECRET
+JWT_SECRET=REPLACE_WITH_64_BYTE_HEX_SECRET
+JWT_EXPIRES_IN=2h
 CLIENT_ORIGIN=http://localhost:5173
 DEMO_PASSWORD=ChangeMe123!
 ```
 
-Generate a random JWT secret using:
+Generate a strong `JWT_SECRET`:
 
 ```powershell
 node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 ```
 
-Use the actual Atlas hostname and URL-encode special characters in the database password. Never commit `.env` or real credentials. The example demo password is for isolated demonstration environments only.
-
-### 2. Seed demo data and start the API
+Seed demo users and 25 fictional incidents (idempotent; safely backfills missing `incidentKey`/`dueAt` on existing demo items):
 
 ```powershell
-npm run seed
-node scripts/seedIncidents.js
+npm run seed:all
 npm run dev
 ```
 
-Backend: `http://localhost:5000`
+API runs at `http://localhost:5000`.
 
-### 3. Start the frontend
+### 3. Configure and start the frontend
 
 Open a second terminal from the repository root:
 
@@ -195,89 +294,77 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-The frontend environment variable is:
-
-```env
-VITE_API_URL=http://localhost:5000/api
-```
-
-Open [http://localhost:5173](http://localhost:5173).
+Frontend runs at [http://localhost:5173](http://localhost:5173).
 
 ### Demo Accounts
 
-| Role | Email |
-|---|---|
-| Administrator | admin@example.test |
-| Employee | employee@example.test |
-| Engineer | engineer@example.test |
-
-Use the `DEMO_PASSWORD` configured before running the user seed script. The demo incident script adds 25 fictional incidents across multiple priorities and lifecycle stages; four are unassigned and 21 are assigned to the demo engineer.
-
-## REST API Reference
-
-| Method | Endpoint | Access |
+| Role | Name | Email |
 |---|---|---|
-| POST | `/api/auth/register` | Public; employee registration only |
-| POST | `/api/auth/login` | Public |
-| GET | `/api/auth/me` | Authenticated |
-| GET | `/api/incidents` | Role-scoped |
-| POST | `/api/incidents` | Employee |
-| GET | `/api/incidents/:id` | Role-scoped |
-| PATCH | `/api/incidents/:id/assign` | Administrator |
-| PATCH | `/api/incidents/:id/status` | Authorized lifecycle transition |
-| POST | `/api/incidents/:id/comments` | Accessible, non-closed incidents |
-| GET | `/api/dashboard/stats` | Role-scoped |
-| GET | `/api/users/engineers` | Administrator |
-| GET | `/api/health` | Public |
+| Administrator | Demo Admin | `admin@example.test` |
+| Engineer | Demo Engineer | `engineer@example.test` |
+| Engineer | Priya Nair | `engineer2@example.test` |
+| Employee | Demo Employee | `employee@example.test` |
 
-Protected requests require an `Authorization: Bearer <token>` header. The API uses HTTP status codes to communicate successful requests, validation failures, authentication failures, access restrictions and conflicting workflow updates.
+Use the `DEMO_PASSWORD` value you configured in `backend/.env` before running `npm run seed`.
 
-## Planning and Development Approach
+---
 
-The project was scoped as a small functional application rather than a complete enterprise IT service management suite. Development focused on defining the problem and role permissions, designing the incident lifecycle and data models, implementing the backend and frontend, integrating Atlas, populating realistic demo data, improving the interface and documenting verification results.
+## Testing
 
-See [Project Plan](docs/PROJECT_PLAN.md) for requirements, milestones and acceptance criteria.
-
-## Testing and Debugging
-
-Run the automated workflow tests from the backend directory:
+### Automated Backend Tests
 
 ```powershell
+cd backend
 npm test
 ```
 
-Observed during local development:
+Latest verified run: **34 passed, 0 failed** across 5 suites (`workflow`, `getAvailableActions`, `sla`, `validation`, and HTTP `api` security/RBAC tests).
 
-- MongoDB Atlas connectivity was restored after troubleshooting network access and connection settings.
-- Invalid credentials were rejected and successful engineer login was demonstrated.
-- The demo seed script reported successful insertion of 25 incidents.
-- The engineer dashboard displayed 21 assigned incidents, including six in progress and four active critical incidents.
+### Frontend Production Build
 
-The original generated source included six passing workflow unit tests; rerun them against the current version before submission. Full lifecycle, authorization, validation and filtering tests must be recorded according to actual results in the [Testing Report](docs/TEST_REPORT.md). Dashboard display alone does not prove all authorization rules or database counts are correct.
+```powershell
+cd frontend
+npm run build
+```
 
-## AI-Assisted Development
+Latest verified run: **built cleanly** (`vite build`, 38 modules, 0 errors).
 
-ChatGPT assisted with initial implementation, troubleshooting, demo data generation, UI styling and documentation. The assessment separately requires actual use of the Code0 VS Code extension for 3–5 development activities.
+### Dependency Security Audit
 
-The [Code0 Development Experience](docs/CODE0_EXPERIENCE.md) records the development task, suggestions received, changes accepted or rejected, independent verification and outcome for each activity. Code0 completion is not claimed until those activities are performed and documented.
+- `frontend`: **0 vulnerabilities** (`npm audit --omit=dev`).
+- `backend`: `mongoose@8.9.5` pulls `mongodb` driver versions flagged by 3 critical advisories (fixed in `mongoose@9.14.1`, a **major breaking upgrade**). It was intentionally not force-upgraded without full regression testing against live MongoDB Atlas.
 
-## Security and Known Limitations
+See [docs/TEST_REPORT.md](docs/TEST_REPORT.md) for full test results and items pending Atlas IP whitelisting.
 
-- Passwords are hashed with bcryptjs; JWTs expire after two hours.
-- JWTs are stored in browser sessionStorage, which remains vulnerable to successful cross-site scripting. Logout clears the local token but does not revoke it on the server.
-- Role and ownership checks are enforced by the backend; public registration creates employee accounts only.
-- IncidentFlow tracks technical work but does not automatically detect or repair infrastructure failures.
-- Real-time notifications, SLA tracking, advanced user management and attachments are outside the MVP scope.
-- Embedded comments and history are suitable for small workloads; large-scale usage would require additional data design and operational safeguards.
-- Full integration testing and public deployment are not yet verified.
+---
 
-## Future Enhancements
-
-Real-time notifications, SLA monitoring, advanced reporting, automated integration tests, improved frontend component separation and production deployment hardening.
-
-## Project Documentation
+## Documentation & Interview Prep
 
 - [Project Plan](docs/PROJECT_PLAN.md)
 - [Testing Report](docs/TEST_REPORT.md)
-- [Code0 Development Experience](docs/CODE0_EXPERIENCE.md)
+- [Code0 Development Experience](docs/CODE0_EXPERIENCE.md) *(3–5 genuine VS Code Code0 activities must be completed manually and recorded honestly)*
+- [Interview Guide](INTERVIEW_GUIDE.md) *(architecture walkthrough + 32 tailored interview Q&As)*
 
+---
+
+## Known Limitations
+
+- JWTs are stored in `sessionStorage` (cleared when tab closes, simpler for stateless REST, though `HttpOnly` cookies + refresh tokens are preferred in production against XSS).
+- Logout clears the local token without a server-side token denylist.
+- Embedded comments/activity suit small-to-medium workloads; high-volume enterprise tickets would split them into separate collections.
+- `mongoose` remains on v8 pending controlled v9 upgrade testing.
+- No automated email/WebSocket notifications, file attachments, or public cloud deployment yet.
+
+## Future Improvements
+
+- Controlled upgrade to `mongoose` v9 and re-verification with live Atlas tests.
+- `HttpOnly; Secure; SameSite` cookie authentication with refresh token rotation.
+- Real-time notifications (WebSockets / email alerts on assignment and SLA breach).
+- File attachments for incident screenshots and logs.
+- GitHub Actions CI running `npm test` and `npm run build` on every push.
+
+## Author
+
+**Abhinav Kumar**
+GitHub: [@Abhinav8521](https://github.com/Abhinav8521)
+Repository: [https://github.com/Abhinav8521/IncidentFlow](https://github.com/Abhinav8521/IncidentFlow)
