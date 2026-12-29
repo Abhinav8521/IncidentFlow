@@ -1,5 +1,22 @@
-import {Router} from 'express';import bcrypt from 'bcryptjs';import jwt from 'jsonwebtoken';import User from '../models/User.js';import {auth} from '../middleware/auth.js';import {wrap,fail} from '../middleware/errors.js';
-const router=Router();const safe=u=>({id:u.id,name:u.name,email:u.email,role:u.role});
-router.post('/register',wrap(async(req,res)=>{const {name,email,password}=req.body;if(typeof name!=='string'||!name.trim()||typeof email!=='string'||!/^\S+@\S+\.\S+$/.test(email)||typeof password!=='string'||password.length<8||Buffer.byteLength(password)>72)fail(400,'Valid name, email and password (8–72 bytes) required');const u=await User.create({name,email,passwordHash:await bcrypt.hash(password,12),role:'employee'});res.status(201).json(safe(u));}));
-router.post('/login',wrap(async(req,res)=>{const {email,password}=req.body;if(typeof email!=='string'||typeof password!=='string')fail(400,'Email and password required');const u=await User.findOne({email:email.trim().toLowerCase()}).select('+passwordHash');if(!u||!await bcrypt.compare(password,u.passwordHash))fail(401,'Invalid credentials');res.json({user:safe(u),token:jwt.sign({sub:u.id},process.env.JWT_SECRET,{expiresIn:'2h'})});}));
-router.get('/me',auth,(req,res)=>res.json(safe(req.user)));export default router;
+import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
+import { login, me, register } from '../controllers/auth.js';
+import { auth } from '../middleware/auth.js';
+import { asyncHandler } from '../middleware/errors.js';
+
+const router = Router();
+
+const authAttemptLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  skip: () => process.env.NODE_ENV === 'test',
+  message: { message: 'Too many authentication attempts. Please try again in a minute.' },
+});
+
+router.post('/register', authAttemptLimiter, asyncHandler(register));
+router.post('/login', authAttemptLimiter, asyncHandler(login));
+router.get('/me', auth, me);
+
+export default router;
